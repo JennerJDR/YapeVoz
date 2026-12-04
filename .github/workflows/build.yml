@@ -3,9 +3,6 @@ name: Construir Pago Voz Pro 1.4.7
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'PagoVoz 1.4.7.zip'
-      - '.github/workflows/build.yml'
 
 permissions:
   contents: read
@@ -13,25 +10,54 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Verificar ZIP
-        run: test -f "PagoVoz 1.4.7.zip"
-
-      - name: Descomprimir proyecto
+      - name: Buscar ZIP del proyecto
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir -p buildsrc
-          unzip -q "PagoVoz 1.4.7.zip" -d buildsrc
-          SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/buildsrc" -name settings.gradle.kts -print -quit)
+
+          ZIP_FILE=$(find "$GITHUB_WORKSPACE" \
+            -type f \
+            -iname '*PagoVoz*1.4.7*.zip' \
+            -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No se encontró el ZIP PagoVoz 1.4.7."
+            echo "Archivos encontrados en el repositorio:"
+            find "$GITHUB_WORKSPACE" -type f
+            exit 1
+          fi
+
+          echo "ZIP encontrado: $ZIP_FILE"
+          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
+
+      - name: Descomprimir y validar proyecto
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$GITHUB_WORKSPACE/buildsrc"
+
+          unzip -q "$ZIP_FILE" -d "$GITHUB_WORKSPACE/buildsrc"
+
+          SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/buildsrc" \
+            -name settings.gradle.kts -print -quit)
+
           test -n "$SETTINGS_FILE"
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -s "$PROJECT_DIR/signing/pagovoz-release.jks"
           test -s "$PROJECT_DIR/signing/signing.properties"
+
           grep -q 'versionCode = 37' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionName = "1.4.7"' "$PROJECT_DIR/app/build.gradle.kts"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Configurar Java 17
@@ -44,26 +70,37 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Instalar componentes Android
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+        run: |
+          sdkmanager 'platforms;android-35' \
+            'build-tools;35.0.0' \
+            'platform-tools'
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10'
 
-      - name: Compilar APK
+      - name: Compilar Pago Voz Pro
+        shell: bash
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
           gradle assembleRelease --no-daemon
 
       - name: Verificar APK y firma
+        shell: bash
         run: |
           set -euo pipefail
+
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
+
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            verify --verbose "$APK"
+
           mkdir -p output
+
           cp "$APK" output/PagoVoz-Pro-1.4.7.apk
 
       - name: Publicar APK
