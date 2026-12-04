@@ -1,4 +1,4 @@
-name: Construir PagoVoz 1.4.7
+name: Construir PagoVoz 1.4.8
 
 on:
   workflow_dispatch:
@@ -13,27 +13,25 @@ jobs:
 
       - name: Verificar ZIP
         shell: bash
-        run: test -f "PagoVoz 1.4.7.zip"
+        run: test -f "PagoVoz 1.4.8.zip"
 
       - name: Descomprimir proyecto
         shell: bash
         run: |
           set -e
           mkdir -p buildsrc
-          unzip -q "PagoVoz 1.4.7.zip" -d buildsrc
+          unzip -q "PagoVoz 1.4.8.zip" -d buildsrc
           SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/buildsrc" -name settings.gradle.kts -print -quit)
-
           if [ -z "$SETTINGS_FILE" ]; then
             echo "ERROR: No se encontró settings.gradle.kts"
             exit 1
           fi
-
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/signing/pagovoz-release.jks"
           test -f "$PROJECT_DIR/signing/signing.properties"
-
+          grep -q 'versionCode = 38' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionName = "1.4.8"' "$PROJECT_DIR/app/build.gradle.kts"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Configurar Java 17
@@ -62,14 +60,6 @@ jobs:
           grep -q '^android.enableJetifier=' gradle.properties || echo 'android.enableJetifier=true' >> gradle.properties
           grep -q '^org.gradle.jvmargs=' gradle.properties || echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8' >> gradle.properties
 
-      - name: Verificar versión del proyecto
-        shell: bash
-        run: |
-          set -e
-          cd "$PROJECT_DIR"
-          grep -q 'versionName = "1.4.7"' app/build.gradle.kts
-          echo "Versión 1.4.7 verificada."
-
       - name: Compilar APK de lanzamiento
         shell: bash
         run: |
@@ -85,11 +75,11 @@ jobs:
           test -f "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           mkdir -p final-apk
-          cp "$APK" "final-apk/PagoVoz 1.4.7.apk"
+          cp "$APK" "final-apk/PagoVoz 1.4.8.apk"
 
       - name: Guardar APK generado
         uses: actions/upload-artifact@v4
         with:
-          name: PagoVoz-APK-1.4.7
-          path: final-apk/PagoVoz 1.4.7.apk
+          name: PagoVoz-APK-1.4.8
+          path: final-apk/PagoVoz 1.4.8.apk
           if-no-files-found: error
