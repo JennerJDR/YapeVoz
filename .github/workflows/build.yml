@@ -1,4 +1,4 @@
-name: Construir Pago Voz Pro 1.5.1
+name: Construir Pago Voz Pro 1.5.2
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          test -f "PagoVoz 1.5.1.zip"
+          test -f "PagoVoz 1.5.2.zip"
           echo "ZIP encontrado correctamente"
 
       - name: Descomprimir y validar proyecto
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -e
           mkdir -p buildsrc
-          unzip -q "PagoVoz 1.5.1.zip" -d buildsrc
+          unzip -q "PagoVoz 1.5.2.zip" -d buildsrc
 
           SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/buildsrc" -name settings.gradle.kts -print -quit)
 
@@ -42,8 +42,8 @@ jobs:
           test -s "$PROJECT_DIR/signing/pagovoz-release.jks"
           test -s "$PROJECT_DIR/signing/signing.properties"
 
-          grep -q 'versionCode = 41' "$PROJECT_DIR/app/build.gradle.kts"
-          grep -q 'versionName = "1.5.1"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionCode = 42' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionName = "1.5.2"' "$PROJECT_DIR/app/build.gradle.kts"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Proyecto validado: $PROJECT_DIR"
@@ -105,14 +105,14 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
 
           mkdir -p final-apk
-          cp "$APK" "final-apk/PagoVoz 1.5.1.apk"
+          cp "$APK" "final-apk/PagoVoz 1.5.2.apk"
 
-          test -s "final-apk/PagoVoz 1.5.1.apk"
+          test -s "final-apk/PagoVoz 1.5.2.apk"
 
       - name: Guardar APK generado
         uses: actions/upload-artifact@v4
         with:
-          name: PagoVoz-APK-1.5.1
-          path: final-apk/PagoVoz 1.5.1.apk
+          name: PagoVoz-APK-1.5.2
+          path: final-apk/PagoVoz 1.5.2.apk
           if-no-files-found: error
           retention-days: 30
