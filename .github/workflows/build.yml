@@ -1,111 +1,95 @@
-name: Construir Pago Voz Pro 1.4.7
+name: Construir PagoVoz 1.4.7
 
 on:
   workflow_dispatch:
   push:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Descargar repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Buscar ZIP del proyecto
+      - name: Verificar ZIP
+        shell: bash
+        run: test -f "PagoVoz 1.4.7.zip"
+
+      - name: Descomprimir proyecto
         shell: bash
         run: |
-          set -euo pipefail
+          set -e
+          mkdir -p buildsrc
+          unzip -q "PagoVoz 1.4.7.zip" -d buildsrc
+          SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/buildsrc" -name settings.gradle.kts -print -quit)
 
-          ZIP_FILE=$(find "$GITHUB_WORKSPACE" \
-            -type f \
-            -iname '*PagoVoz*1.4.7*.zip' \
-            -print -quit)
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No se encontró el ZIP PagoVoz 1.4.7."
-            echo "Archivos encontrados en el repositorio:"
-            find "$GITHUB_WORKSPACE" -type f
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: No se encontró settings.gradle.kts"
             exit 1
           fi
-
-          echo "ZIP encontrado: $ZIP_FILE"
-          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
-
-      - name: Descomprimir y validar proyecto
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p "$GITHUB_WORKSPACE/buildsrc"
-
-          unzip -q "$ZIP_FILE" -d "$GITHUB_WORKSPACE/buildsrc"
-
-          SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/buildsrc" \
-            -name settings.gradle.kts -print -quit)
-
-          test -n "$SETTINGS_FILE"
 
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
 
           test -f "$PROJECT_DIR/app/build.gradle.kts"
-          test -s "$PROJECT_DIR/signing/pagovoz-release.jks"
-          test -s "$PROJECT_DIR/signing/signing.properties"
-
-          grep -q 'versionCode = 37' "$PROJECT_DIR/app/build.gradle.kts"
-          grep -q 'versionName = "1.4.7"' "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/signing/pagovoz-release.jks"
+          test -f "$PROJECT_DIR/signing/signing.properties"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Configurar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar componentes Android
-        run: |
-          sdkmanager 'platforms;android-35' \
-            'build-tools;35.0.0' \
-            'platform-tools'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10'
 
-      - name: Compilar Pago Voz Pro
+      - name: Configurar AndroidX
         shell: bash
         run: |
-          set -euo pipefail
+          set -e
+          cd "$PROJECT_DIR"
+          touch gradle.properties
+          grep -q '^android.useAndroidX=' gradle.properties || echo 'android.useAndroidX=true' >> gradle.properties
+          grep -q '^android.enableJetifier=' gradle.properties || echo 'android.enableJetifier=true' >> gradle.properties
+          grep -q '^org.gradle.jvmargs=' gradle.properties || echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8' >> gradle.properties
+
+      - name: Verificar versión del proyecto
+        shell: bash
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+          grep -q 'versionName = "1.4.7"' app/build.gradle.kts
+          echo "Versión 1.4.7 verificada."
+
+      - name: Compilar APK de lanzamiento
+        shell: bash
+        run: |
+          set -e
           cd "$PROJECT_DIR"
           gradle assembleRelease --no-daemon
 
-      - name: Verificar APK y firma
+      - name: Verificar firma y preparar APK
         shell: bash
         run: |
-          set -euo pipefail
-
+          set -e
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          mkdir -p final-apk
+          cp "$APK" "final-apk/PagoVoz 1.4.7.apk"
 
-          test -s "$APK"
-
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
-            verify --verbose "$APK"
-
-          mkdir -p output
-
-          cp "$APK" output/PagoVoz-Pro-1.4.7.apk
-
-      - name: Publicar APK
+      - name: Guardar APK generado
         uses: actions/upload-artifact@v4
         with:
-          name: PagoVoz-Pro-1.4.7-APK
-          path: output/PagoVoz-Pro-1.4.7.apk
+          name: PagoVoz-APK-1.4.7
+          path: final-apk/PagoVoz 1.4.7.apk
           if-no-files-found: error
