@@ -1,4 +1,4 @@
-name: Construir TEMA 0.1.9
+name: Construir TEMA 0.2.0
 
 on:
   workflow_dispatch:
@@ -13,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -32,24 +33,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name 'TEMA-inicial-*.zip' | sort -V | tail -n 1)
+
           if [ -z "$ZIP" ]; then
-            echo 'ERROR: Sube TEMA-inicial-0.1.9.zip a la raíz del repositorio.'
-            ls -la "$GITHUB_WORKSPACE"
+            echo 'ERROR: No se encontró TEMA-inicial-0.2.0.zip'
             exit 1
           fi
+
           mkdir -p "$RUNNER_TEMP/tema"
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
+
           SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name settings.gradle.kts | head -n 1)
-          test -n "$SETTINGS" || { echo 'ERROR: No se encontró settings.gradle.kts dentro del ZIP'; exit 1; }
+
+          test -n "$SETTINGS" || {
+            echo 'ERROR: No se encontró settings.gradle.kts'
+            exit 1
+          }
+
           PROJECT_DIR=$(dirname "$SETTINGS")
-          test -f "$PROJECT_DIR/app/build.gradle.kts" || { echo 'ERROR: Falta app/build.gradle.kts'; exit 1; }
-          test -f "$PROJECT_DIR/signing/tema-debug.keystore" || { echo 'ERROR: Falta la firma persistente'; exit 1; }
+
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/signing/tema-debug.keystore"
+
           APP_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)
-          test -n "$APP_VERSION" || { echo 'ERROR: No se pudo leer la versión'; exit 1; }
+
+          test -n "$APP_VERSION"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
-          echo "Proyecto preparado: TEMA $APP_VERSION"
 
       - name: Configurar firma persistente
         run: |
@@ -57,25 +69,34 @@ jobs:
           mkdir -p "$HOME/.android"
           cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
 
-      - name: Compilar APK con reintentos
+      - name: Compilar APK
         shell: bash
         run: |
           set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           attempt=1
           max_attempts=4
+
           until gradle --no-daemon --max-workers=2 assembleDebug; do
+
             if [ "$attempt" -ge "$max_attempts" ]; then
-              echo 'ERROR: Gradle falló tras cuatro intentos. Revisa el primer error de compilación.'
+              echo 'ERROR: Gradle falló después de cuatro intentos.'
               exit 1
             fi
+
             wait_seconds=$((attempt * 45))
-            echo "Reintentando en ${wait_seconds}s..."
+            echo "Reintentando en ${wait_seconds} segundos..."
             sleep "$wait_seconds"
+
             attempt=$((attempt + 1))
           done
+
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK" || { echo 'ERROR: No se generó app-debug.apk'; exit 1; }
+
+          test -f "$APK"
+
           cp "$APK" "$GITHUB_WORKSPACE/TEMA-$APP_VERSION.apk"
 
       - name: Publicar APK
