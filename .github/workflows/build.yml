@@ -1,4 +1,4 @@
-name: Construir TEMA
+name: Construir TEMA 0.1.4
 
 on:
   workflow_dispatch:
@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -29,46 +30,62 @@ jobs:
         shell: bash
         run: |
           set -e
-          PROJECT_DIR=""
-          if [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
-            PROJECT_DIR="$GITHUB_WORKSPACE"
-          else
-            ZIP=$(find "$GITHUB_WORKSPACE" -type f -name 'TEMA-inicial-*.zip' | sort -V | tail -n 1)
-            if [ -z "$ZIP" ]; then
-              echo "ERROR: No se encontró ningún ZIP TEMA"
-              find "$GITHUB_WORKSPACE" -maxdepth 5 -type f
-              exit 1
-            fi
-            echo "ZIP encontrado: $ZIP"
-            mkdir -p "$RUNNER_TEMP/tema"
-            unzip -o "$ZIP" -d "$RUNNER_TEMP/tema"
-            SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name 'settings.gradle.kts' | head -n 1)
-            if [ -z "$SETTINGS" ]; then
-              echo "ERROR: El ZIP no contiene settings.gradle.kts"
-              exit 1
-            fi
-            PROJECT_DIR=$(dirname "$SETTINGS")
-          fi
-          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: No se encontró app/build.gradle.kts"
+
+          ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f \
+            -name 'TEMA-inicial-*.zip' | sort -V | tail -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: No se encontró el ZIP de TEMA."
+            find "$GITHUB_WORKSPACE" -maxdepth 3 -type f
             exit 1
           fi
+
+          echo "ZIP encontrado: $ZIP"
+
+          mkdir -p "$RUNNER_TEMP/tema"
+          unzip -o "$ZIP" -d "$RUNNER_TEMP/tema"
+
+          SETTINGS=$(find "$RUNNER_TEMP/tema" -type f \
+            -name 'settings.gradle.kts' | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: No se encontró settings.gradle.kts."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: No se encontró app/build.gradle.kts."
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Mantener la misma firma
+      - name: Configurar firma de depuración
         run: |
           mkdir -p "$HOME/.android"
-          cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
+          if [ -f "$PROJECT_DIR/signing/tema-debug.keystore" ]; then
+            cp "$PROJECT_DIR/signing/tema-debug.keystore" \
+              "$HOME/.android/debug.keystore"
+          else
+            echo "ERROR: No se encontró la firma permanente."
+            exit 1
+          fi
 
-      - name: Compilar APK
+      - name: Compilar TEMA
         run: |
           cd "$PROJECT_DIR"
           gradle --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/TEMA.apk"
+
+      - name: Preparar APK con número de versión
+        run: |
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" \
+            "$GITHUB_WORKSPACE/TEMA-0.1.4.apk"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: TEMA-APK
-          path: TEMA.apk
+          name: TEMA-0.1.4
+          path: TEMA-0.1.4.apk
           if-no-files-found: error
