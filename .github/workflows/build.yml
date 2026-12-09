@@ -10,6 +10,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -20,7 +21,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Gradle 8.9
+      - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -29,49 +30,79 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_DIR=""
-          if [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
-            PROJECT_DIR="$GITHUB_WORKSPACE"
-          else
-            ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name 'TEMA-inicial-*.zip' | sort -V | tail -n 1)
-            if [ -z "$ZIP" ]; then
-              echo "ERROR: No se encontró TEMA-inicial-*.zip en la raíz del repositorio"
-              ls -la "$GITHUB_WORKSPACE"
-              exit 1
-            fi
-            echo "ZIP encontrado: $ZIP"
-            mkdir -p "$RUNNER_TEMP/tema"
-            unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
-            SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name 'settings.gradle.kts' | head -n 1)
-            if [ -z "$SETTINGS" ]; then
-              echo "ERROR: El ZIP no contiene settings.gradle.kts"
-              find "$RUNNER_TEMP/tema" -maxdepth 5 -type f
-              exit 1
-            fi
-            PROJECT_DIR=$(dirname "$SETTINGS")
-          fi
-          test -f "$PROJECT_DIR/app/build.gradle.kts" || { echo "ERROR: falta app/build.gradle.kts"; exit 1; }
-          APP_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)
-          test -n "$APP_VERSION" || { echo "ERROR: no se pudo leer versionName"; exit 1; }
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
-          echo "Proyecto: $PROJECT_DIR | Versión: $APP_VERSION"
 
-      - name: Configurar firma de depuración persistente
-        run: |
-          set -euo pipefail
-          if [ ! -f "$PROJECT_DIR/signing/tema-debug.keystore" ]; then
-            echo "ERROR: falta signing/tema-debug.keystore dentro del proyecto"
+          ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name 'TEMA-inicial-*.zip' | sort -V | tail -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: No se encontró el ZIP de TEMA"
             exit 1
           fi
+
+          echo "ZIP encontrado: $ZIP"
+
+          mkdir -p "$RUNNER_TEMP/tema"
+          unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
+
+          SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name 'settings.gradle.kts' | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: No se encontró settings.gradle.kts"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+
+          APP_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)
+
+          if [ -z "$APP_VERSION" ]; then
+            echo "ERROR: No se pudo leer la versión"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
+          echo "Proyecto: $PROJECT_DIR"
+          echo "Versión: $APP_VERSION"
+
+      - name: Configurar firma
+        run: |
+          set -euo pipefail
+
+          if [ ! -f "$PROJECT_DIR/signing/tema-debug.keystore" ]; then
+            echo "ERROR: No se encontró la firma"
+            exit 1
+          fi
+
           mkdir -p "$HOME/.android"
           cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
 
-      - name: Compilar APK
+      - name: Compilar APK con reintentos
+        shell: bash
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          gradle --no-daemon clean assembleDebug
+
+          for intento in 1 2 3 4; do
+            echo "Intento de compilación: $intento de 4"
+
+            if gradle --no-daemon --max-workers=2 assembleDebug; then
+              echo "Compilación correcta"
+              break
+            fi
+
+            if [ "$intento" -eq 4 ]; then
+              echo "ERROR: Fallaron los cuatro intentos"
+              exit 1
+            fi
+
+            ESPERA=$((intento * 60))
+            echo "Esperando $ESPERA segundos antes de reintentar..."
+            sleep "$ESPERA"
+          done
+
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/TEMA-$APP_VERSION.apk"
 
       - name: Publicar APK
