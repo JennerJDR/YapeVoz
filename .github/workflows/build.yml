@@ -6,7 +6,7 @@ on:
     branches: ["main", "master"]
 
 jobs:
-  build:
+  construir:
     runs-on: ubuntu-latest
 
     steps:
@@ -19,16 +19,50 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Preparar proyecto TEMA
+        id: proyecto
+        run: |
+          if [ -f "settings.gradle.kts" ]; then
+            DIR="$GITHUB_WORKSPACE"
+          else
+            ZIP="TEMA-inicial-0.1.1.zip"
+
+            if [ -f "$ZIP" ]; then
+              mkdir -p "$RUNNER_TEMP/tema"
+              unzip -q "$ZIP" -d "$RUNNER_TEMP/tema"
+              DIR="$RUNNER_TEMP/tema"
+            else
+              DIR=$(find . -name settings.gradle.kts \
+                -not -path './.git/*' \
+                -printf '%h\n' | head -n 1)
+            fi
+          fi
+
+          if [ -z "$DIR" ] || [ ! -f "$DIR/settings.gradle.kts" ]; then
+            echo "ERROR: No se encontró el proyecto Gradle de TEMA"
+            exit 1
+          fi
+
+          echo "Proyecto encontrado: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Compilar APK
-        run: gradle --no-daemon assembleDebug
+      - name: Compilar TEMA
+        run: |
+          cd "${{ steps.proyecto.outputs.dir }}"
+          gradle --no-daemon assembleDebug
 
-      - name: Guardar APK
+      - name: Preparar APK
+        run: |
+          cp "${{ steps.proyecto.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk" \
+             "$GITHUB_WORKSPACE/TEMA-0.1.1.apk"
+
+      - name: Descargar APK
         uses: actions/upload-artifact@v4
         with:
-          name: TEMA-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: TEMA-0.1.1
+          path: TEMA-0.1.1.apk
