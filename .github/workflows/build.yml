@@ -1,4 +1,4 @@
-name: Construir TEMA 0.3.2
+name: Construir TEMA 0.3.3
 
 'on':
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           ZIP=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name 'TEMA-inicial-*.zip' | sort -V | tail -n 1)
           if [ -z "$ZIP" ]; then
-            echo 'ERROR: Sube TEMA-inicial-0.3.2.zip a la raíz del repositorio.'
+            echo 'ERROR: Sube TEMA-inicial-0.3.3.zip a la raíz del repositorio.'
             ls -la "$GITHUB_WORKSPACE"
             exit 1
           fi
