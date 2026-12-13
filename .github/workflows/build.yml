@@ -1,10 +1,10 @@
-name: Construir TEMA 0.3.7
+name: Construir TEMA 0.3.8
 
 'on':
   workflow_dispatch:
   push:
     paths:
-      - 'TEMA-inicial-*.zip'
+      - 'TEMA-inicial-0.3.8.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -32,8 +32,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.7.zip"
-          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.7.zip en la raíz'; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.8.zip"
+          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.8.zip en la raíz'; exit 1; }
           mkdir -p "$RUNNER_TEMP/tema"
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
           SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name settings.gradle.kts | head -n 1)
@@ -42,7 +42,7 @@ jobs:
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/signing/tema-debug.keystore"
           APP_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)
-          test "$APP_VERSION" = '0.3.7' || { echo "Versión inesperada: $APP_VERSION"; exit 1; }
+          test "$APP_VERSION" = '0.3.8' || { echo "Versión inesperada: $APP_VERSION"; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
 
