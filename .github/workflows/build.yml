@@ -70,7 +70,7 @@ jobs:
 
           echo "Proyecto TEMA 0.3.9 preparado."
 
-      - name: Verificar clave de firma original
+      - name: Verificar clave original
         shell: bash
         run: |
           set -euo pipefail
@@ -87,12 +87,9 @@ jobs:
             | tr -d ':' \
             | tr '[:upper:]' '[:lower:]')
 
-          test "$ACTUAL" = "$EXPECTED" || {
-            echo "ERROR: La clave de firma no coincide."
-            exit 1
-          }
+          test "$ACTUAL" = "$EXPECTED"
 
-          echo "Clave de firma original verificada."
+          echo "Clave original verificada."
 
       - name: Compilar APK
         shell: bash
@@ -117,16 +114,19 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK" \
             | tee "$RUNNER_TEMP/apk-certificate.txt"
 
-          ACTUAL=$(grep 'Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP/apk-certificate.txt" \
-            | awk '{print $NF}' \
+          ACTUAL=$(grep -i 'SHA-256' "$RUNNER_TEMP/apk-certificate.txt" \
+            | grep -Eo '[0-9a-fA-F]{64}' \
+            | head -n1 \
             | tr '[:upper:]' '[:lower:]')
 
           EXPECTED="580c785d3cd9dfc57ecd8fe0d1809344e6a1a23141a9c0fd7f7cdd9fdf511f0d"
 
           test "$ACTUAL" = "$EXPECTED" || {
-            echo "ERROR: El APK tiene una firma diferente."
+            echo "ERROR: La firma del APK no coincide."
             exit 1
           }
+
+          echo "Firma del APK verificada correctamente."
 
           cp "$APK" "$GITHUB_WORKSPACE/TEMA-$APP_VERSION.apk"
 
