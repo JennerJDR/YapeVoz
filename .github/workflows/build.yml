@@ -1,10 +1,10 @@
-name: Construir TEMA 0.3.5
+name: Construir TEMA 0.3.6
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'TEMA-inicial-0.3.5.zip'
+      - 'TEMA-inicial-0.3.6.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Compilar TEMA 0.3.5
+    name: Compilar TEMA 0.3.6
     runs-on: ubuntu-latest
 
     steps:
@@ -30,64 +30,41 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Preparar proyecto TEMA 0.3.5
+      - name: Preparar proyecto desde ZIP
         shell: bash
         run: |
           set -euo pipefail
-
-          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.5.zip"
-
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: No se encontró TEMA-inicial-0.3.5.zip"
-            ls -la "$GITHUB_WORKSPACE"
-            exit 1
-          fi
-
+          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.6.zip"
+          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.6.zip en la raíz del repositorio.'; ls -la "$GITHUB_WORKSPACE"; exit 1; }
           unzip -t "$ZIP"
-
           mkdir -p "$RUNNER_TEMP/tema"
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
-
           SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name settings.gradle.kts -print -quit)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: No se encontró settings.gradle.kts"
-            exit 1
-          fi
-
+          test -n "$SETTINGS" || { echo 'ERROR: No se encontró settings.gradle.kts dentro del ZIP.'; exit 1; }
           PROJECT_DIR=$(dirname "$SETTINGS")
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: Falta app/build.gradle.kts"
-            exit 1
-          fi
-
+          test -f "$PROJECT_DIR/app/build.gradle.kts" || { echo 'ERROR: Falta app/build.gradle.kts.'; exit 1; }
+          test -f "$PROJECT_DIR/signing/tema-debug.keystore" || { echo 'ERROR: Falta signing/tema-debug.keystore.'; exit 1; }
           APP_VERSION=$(grep -m1 'versionName' "$PROJECT_DIR/app/build.gradle.kts" | cut -d '"' -f2)
-
-          if [ "$APP_VERSION" != "0.3.5" ]; then
-            echo "ERROR: Se esperaba versión 0.3.5"
-            exit 1
-          fi
-
+          test "$APP_VERSION" = '0.3.6' || { echo "ERROR: Se esperaba 0.3.6 y se encontró '$APP_VERSION'."; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "Proyecto preparado: TEMA $APP_VERSION"
+
+      - name: Mantener la firma existente
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
 
       - name: Compilar APK
         shell: bash
         run: |
           set -euo pipefail
-
           cd "$PROJECT_DIR"
-
           gradle --no-daemon --max-workers=2 assembleDebug
-
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: No se generó app-debug.apk"
-            exit 1
-          fi
-
+          test -f "$APK" || { echo 'ERROR: No se generó app-debug.apk.'; exit 1; }
           cp "$APK" "$GITHUB_WORKSPACE/TEMA-$APP_VERSION.apk"
 
       - name: Publicar APK
