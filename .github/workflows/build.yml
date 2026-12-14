@@ -1,10 +1,10 @@
-name: Construir TEMA 0.3.6
+name: Construir TEMA 0.3.7
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'TEMA-inicial-0.3.6.zip'
+      - 'TEMA-inicial-0.3.7.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Compilar TEMA 0.3.6
+    name: Compilar TEMA 0.3.7
     runs-on: ubuntu-latest
 
     steps:
@@ -34,8 +34,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.6.zip"
-          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.6.zip en la raíz del repositorio.'; ls -la "$GITHUB_WORKSPACE"; exit 1; }
+          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.7.zip"
+          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.7.zip en la raíz del repositorio.'; ls -la "$GITHUB_WORKSPACE"; exit 1; }
           unzip -t "$ZIP"
           mkdir -p "$RUNNER_TEMP/tema"
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
@@ -45,7 +45,7 @@ jobs:
           test -f "$PROJECT_DIR/app/build.gradle.kts" || { echo 'ERROR: Falta app/build.gradle.kts.'; exit 1; }
           test -f "$PROJECT_DIR/signing/tema-debug.keystore" || { echo 'ERROR: Falta signing/tema-debug.keystore.'; exit 1; }
           APP_VERSION=$(grep -m1 'versionName' "$PROJECT_DIR/app/build.gradle.kts" | cut -d '"' -f2)
-          test "$APP_VERSION" = '0.3.6' || { echo "ERROR: Se esperaba 0.3.6 y se encontró '$APP_VERSION'."; exit 1; }
+          test "$APP_VERSION" = '0.3.7' || { echo "ERROR: Se esperaba 0.3.7 y se encontró '$APP_VERSION'."; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           echo "Proyecto preparado: TEMA $APP_VERSION"
