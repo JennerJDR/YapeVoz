@@ -1,10 +1,10 @@
-name: Construir TEMA 0.3.8
+name: Construir TEMA 0.3.4
 
-'on':
+on:
   workflow_dispatch:
   push:
     paths:
-      - 'TEMA-inicial-0.3.8.zip'
+      - 'TEMA-inicial-0.3.4.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -12,57 +12,108 @@ permissions:
 
 jobs:
   build:
+    name: Compilar TEMA 0.3.4
     runs-on: ubuntu-latest
+
     steps:
+      # 1. Descargar repositorio
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
+      # 2. Configurar Java 17
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3. Configurar Gradle
       - name: Configurar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Preparar proyecto desde ZIP
+      # 4. Verificar y extraer proyecto
+      - name: Preparar proyecto TEMA 0.3.4
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.8.zip"
-          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.8.zip en la raíz'; exit 1; }
+
+          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.4.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: No se encontró TEMA-inicial-0.3.4.zip"
+            exit 1
+          fi
+
           mkdir -p "$RUNNER_TEMP/tema"
+
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
+
           SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name settings.gradle.kts | head -n 1)
-          test -n "$SETTINGS" || { echo 'ERROR: No se encontró settings.gradle.kts'; exit 1; }
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: No se encontró settings.gradle.kts"
+            exit 1
+          fi
+
           PROJECT_DIR=$(dirname "$SETTINGS")
-          test -f "$PROJECT_DIR/app/build.gradle.kts"
-          test -f "$PROJECT_DIR/signing/tema-debug.keystore"
-          APP_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)
-          test "$APP_VERSION" = '0.3.8' || { echo "Versión inesperada: $APP_VERSION"; exit 1; }
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: No se encontró app/build.gradle.kts"
+            exit 1
+          fi
+
+          APP_VERSION=$(grep -m1 'versionName' "$PROJECT_DIR/app/build.gradle.kts" | cut -d '"' -f2)
+
+          if [ "$APP_VERSION" != "0.3.4" ]; then
+            echo "ERROR: La versión del proyecto no es 0.3.4"
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
 
-      - name: Configurar firma existente
-        run: |
-          mkdir -p "$HOME/.android"
-          cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
+          echo "Proyecto preparado correctamente."
 
-      - name: Compilar APK
+      # 5. Configurar firma de depuración
+      - name: Configurar firma
+        shell: bash
         run: |
           set -euo pipefail
+
+          mkdir -p "$HOME/.android"
+
+          if [ -f "$PROJECT_DIR/signing/tema-debug.keystore" ]; then
+            cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
+          fi
+
+      # 6. Compilar aplicación
+      - name: Compilar APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           gradle --no-daemon --max-workers=2 assembleDebug
+
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: No se generó el APK."
+            exit 1
+          fi
+
           cp "$APK" "$GITHUB_WORKSPACE/TEMA-$APP_VERSION.apk"
 
+          echo "APK generado correctamente."
+
+      # 7. Publicar APK
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: TEMA-${{ env.APP_VERSION }}
           path: TEMA-${{ env.APP_VERSION }}.apk
           if-no-files-found: error
+          retention-days: 30
