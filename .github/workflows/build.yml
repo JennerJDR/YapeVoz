@@ -1,10 +1,10 @@
-name: Construir TEMA 0.3.7
+name: Construir TEMA 0.3.9
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'TEMA-inicial-0.3.7.zip'
+      - 'TEMA-inicial-0.3.9.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Compilar TEMA 0.3.7
+    name: Compilar TEMA 0.3.9
     runs-on: ubuntu-latest
 
     steps:
@@ -34,43 +34,106 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.7.zip"
-          test -f "$ZIP" || { echo 'ERROR: Falta TEMA-inicial-0.3.7.zip en la raíz del repositorio.'; ls -la "$GITHUB_WORKSPACE"; exit 1; }
+
+          ZIP="$GITHUB_WORKSPACE/TEMA-inicial-0.3.9.zip"
+
+          test -f "$ZIP" || {
+            echo "ERROR: No se encontró el ZIP."
+            exit 1
+          }
+
           unzip -t "$ZIP"
+
           mkdir -p "$RUNNER_TEMP/tema"
           unzip -oq "$ZIP" -d "$RUNNER_TEMP/tema"
+
           SETTINGS=$(find "$RUNNER_TEMP/tema" -type f -name settings.gradle.kts -print -quit)
-          test -n "$SETTINGS" || { echo 'ERROR: No se encontró settings.gradle.kts dentro del ZIP.'; exit 1; }
+
+          test -n "$SETTINGS" || {
+            echo "ERROR: No se encontró settings.gradle.kts."
+            exit 1
+          }
+
           PROJECT_DIR=$(dirname "$SETTINGS")
-          test -f "$PROJECT_DIR/app/build.gradle.kts" || { echo 'ERROR: Falta app/build.gradle.kts.'; exit 1; }
-          test -f "$PROJECT_DIR/signing/tema-debug.keystore" || { echo 'ERROR: Falta signing/tema-debug.keystore.'; exit 1; }
+
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/signing/tema-debug.keystore"
+
           APP_VERSION=$(grep -m1 'versionName' "$PROJECT_DIR/app/build.gradle.kts" | cut -d '"' -f2)
-          test "$APP_VERSION" = '0.3.7' || { echo "ERROR: Se esperaba 0.3.7 y se encontró '$APP_VERSION'."; exit 1; }
+          VERSION_CODE=$(grep -m1 'versionCode' "$PROJECT_DIR/app/build.gradle.kts" | awk '{print $3}')
+
+          test "$APP_VERSION" = "0.3.9"
+          test "$VERSION_CODE" = "22"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
-          echo "Proyecto preparado: TEMA $APP_VERSION"
 
-      - name: Mantener la firma existente
+          echo "Proyecto TEMA 0.3.9 preparado."
+
+      - name: Verificar clave de firma original
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          cp "$PROJECT_DIR/signing/tema-debug.keystore" "$HOME/.android/debug.keystore"
+
+          keytool -list -v \
+            -keystore "$PROJECT_DIR/signing/tema-debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey > "$RUNNER_TEMP/key-info.txt"
+
+          EXPECTED="580c785d3cd9dfc57ecd8fe0d1809344e6a1a23141a9c0fd7f7cdd9fdf511f0d"
+
+          ACTUAL=$(grep 'SHA256:' "$RUNNER_TEMP/key-info.txt" \
+            | sed 's/.*SHA256: *//' \
+            | tr -d ':' \
+            | tr '[:upper:]' '[:lower:]')
+
+          test "$ACTUAL" = "$EXPECTED" || {
+            echo "ERROR: La clave de firma no coincide."
+            exit 1
+          }
+
+          echo "Clave de firma original verificada."
 
       - name: Compilar APK
         shell: bash
         run: |
           set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           gradle --no-daemon --max-workers=2 assembleDebug
+
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK" || { echo 'ERROR: No se generó app-debug.apk.'; exit 1; }
+
+          test -f "$APK" || {
+            echo "ERROR: No se generó el APK."
+            exit 1
+          }
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)
+
+          test -n "$APKSIGNER"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK" \
+            | tee "$RUNNER_TEMP/apk-certificate.txt"
+
+          ACTUAL=$(grep 'Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP/apk-certificate.txt" \
+            | awk '{print $NF}' \
+            | tr '[:upper:]' '[:lower:]')
+
+          EXPECTED="580c785d3cd9dfc57ecd8fe0d1809344e6a1a23141a9c0fd7f7cdd9fdf511f0d"
+
+          test "$ACTUAL" = "$EXPECTED" || {
+            echo "ERROR: El APK tiene una firma diferente."
+            exit 1
+          }
+
           cp "$APK" "$GITHUB_WORKSPACE/TEMA-$APP_VERSION.apk"
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: TEMA-${{ env.APP_VERSION }}
-          path: TEMA-${{ env.APP_VERSION }}.apk
+          name: TEMA-0.3.9
+          path: TEMA-0.3.9.apk
           if-no-files-found: error
           retention-days: 30
